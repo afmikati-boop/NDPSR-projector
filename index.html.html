@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NDPSR Calc">
+<meta name="theme-color" content="#0a0e17">
+<title>NDPSR Settlement Forecaster</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:#0a0e17;font-family:'JetBrains Mono','SF Mono',monospace;color:#c8cdd3;min-height:100vh;overflow-x:hidden}
+body{padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom) 12px;max-width:540px;margin:0 auto}
+input,select,button{font-family:inherit;outline:none;-webkit-appearance:none}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234a9eff' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const e=React.createElement,{useState,useEffect,useCallback,useMemo}=React;
+
+const C={a:0.001052,b1:0.289673,b2:0.437733,b3:0.273057};
+
+const FMMO={
+"2025-01":{weeks:["1/4","1/11","1/18","1/25","2/1"],release:"Feb 5, 2025"},
+"2025-02":{weeks:["2/8","2/15","2/22","3/1"],release:"Mar 5"},
+"2025-03":{weeks:["3/8","3/15","3/22","3/29"],release:"Apr 2"},
+"2025-04":{weeks:["4/5","4/12","4/19","4/26"],release:"Apr 30"},
+"2025-05":{weeks:["5/3","5/10","5/17","5/24","5/31"],release:"Jun 4"},
+"2025-06":{weeks:["6/7","6/14","6/21","6/28"],release:"Jul 2"},
+"2025-07":{weeks:["7/5","7/12","7/19","7/26"],release:"Jul 30"},
+"2025-08":{weeks:["8/2","8/9","8/16","8/23","8/30"],release:"Sep 4"},
+"2025-09":{weeks:["9/6","9/13","9/20","9/27"],release:"Oct 1"},
+"2025-10":{weeks:["10/4","10/11","10/18","10/25","11/1"],release:"Nov 5"},
+"2025-11":{weeks:["11/8","11/15","11/22","11/29"],release:"Dec 3"},
+"2025-12":{weeks:["12/6","12/13","12/20","12/27"],release:"Dec 31"},
+"2026-01":{weeks:["1/3","1/10","1/17","1/24","1/31"],release:"Feb 4, 2026"},
+"2026-02":{weeks:["2/7","2/14","2/21","2/28"],release:"Mar 4"},
+"2026-03":{weeks:["3/7","3/14","3/21","3/28"],release:"Apr 1"},
+"2026-04":{weeks:["4/4","4/11","4/18","4/25"],release:"Apr 29"},
+"2026-05":{weeks:["5/2","5/9","5/16","5/23","5/30"],release:"Jun 3"},
+"2026-06":{weeks:["6/6","6/13","6/20","6/27"],release:"Jul 1"},
+"2026-07":{weeks:["7/4","7/11","7/18","7/25","8/1"],release:"Aug 5"},
+"2026-08":{weeks:["8/8","8/15","8/22","8/29"],release:"Sep 2"},
+"2026-09":{weeks:["9/5","9/12","9/19","9/26"],release:"Sep 30"},
+"2026-10":{weeks:["10/3","10/10","10/17","10/24","10/31"],release:"Nov 4"},
+"2026-11":{weeks:["11/7","11/14","11/21","11/28"],release:"Dec 2"},
+"2026-12":{weeks:["12/5","12/12","12/19","12/26"],release:"Dec 30"}
+};
+
+const MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const SK="ndpsr-fc-v3";
+function cc(cL1,nL1,nL2){return C.a+C.b1*cL1+C.b2*nL1+C.b3*nL2}
+function f$(v){return v!=null&&!isNaN(v)?"$"+Number(v).toFixed(4):"—"}
+function fC(v){return v!=null&&!isNaN(v)?Number(v).toFixed(1)+"c":"—"}
+function fD(v){if(v==null||isNaN(v))return"—";return(v>=0?"+":"")+Number(v).toFixed(1)+"c"}
+function ld(){try{return JSON.parse(localStorage.getItem(SK))||{}}catch{return{}}}
+function sv(s){try{localStorage.setItem(SK,JSON.stringify(s))}catch{}}
+function dm(){const d=new Date(),k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");return FMMO[k]?k:"2026-02"}
+function im(k){const i=FMMO[k];if(!i)return null;return{ndpsr_L1:"",ndpsr_L2:"",cme_L1:"",futures:"",weeks:i.weeks.map(()=>({cme_fcst:"",cme_act:"",ndpsr_act:"",vol_act:""}))}}
+
+function MI({label,value,onChange,ph,step,disabled,faded,accent}){
+  return e("div",null,
+    e("div",{style:{fontSize:8,color:accent?"#34d399":"#5a6270",marginBottom:2,textTransform:"uppercase",letterSpacing:0.5}},label),
+    e("input",{type:"number",value:value||"",onChange:x=>onChange(x.target.value),placeholder:ph||"",step:step||"0.0025",disabled,
+      style:{width:"100%",background:accent?"#0d1a14":"#0a0e17",border:accent?"1px solid #1a3a2a":"1px solid #1e2a3a",
+        borderRadius:3,padding:"6px",fontSize:12,fontFamily:"inherit",textAlign:"right",
+        color:faded?"#3a4250":accent?"#34d399":"#c8cdd3",opacity:disabled?0.4:1}})
+  );
+}
+
+function WeekRow({idx,wl,data,r,upW}){
+  const lk=r.isAct;
+  return e("div",{style:{background:lk?"#0d1a14":"#0a0e17",border:lk?"1px solid #1a3a2a":"1px solid #151c28",borderRadius:6,padding:"8px 10px",marginBottom:6}},
+    e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}},
+      e("span",{style:{fontSize:12,fontWeight:600,color:lk?"#34d399":"#c8cdd3"}},
+        wl,lk&&e("span",{style:{fontSize:8,color:"#34d399",marginLeft:4}},"LOCKED")),
+      r.used!=null&&e("span",{style:{fontSize:14,fontWeight:700,color:lk?"#34d399":"#4a9eff"}},f$(r.used))
+    ),
+    e("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}},
+      e(MI,{label:"CME Fcst",value:data.cme_fcst,onChange:v=>upW(idx,"cme_fcst",v),disabled:!!data.cme_act,faded:!!data.cme_act}),
+      e(MI,{label:"CME Actual",value:data.cme_act,onChange:v=>upW(idx,"cme_act",v),accent:!!data.cme_act}),
+      e(MI,{label:"NDPSR Actual",value:data.ndpsr_act,onChange:v=>upW(idx,"ndpsr_act",v),accent:lk}),
+      e(MI,{label:"Vol (M lbs)",value:data.vol_act,onChange:v=>upW(idx,"vol_act",v),ph:"17.0",step:"0.5"})
+    )
+  );
+}
+
+function Box({title,sub,color,children}){
+  return e("div",{style:{background:"#0f1520",border:"1px solid #1e2a3a",borderRadius:8,padding:12,marginBottom:10}},
+    e("div",{style:{fontSize:9,color:color||"#5a6270",letterSpacing:1.5,textTransform:"uppercase",fontWeight:600,marginBottom:sub?2:8}},title),
+    sub&&e("div",{style:{fontSize:8,color:"#5a6270",marginBottom:8}},sub),
+    children
+  );
+}
+
+function Row({label,value,onChange,ph,step}){
+  return e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"4px 0",borderBottom:"1px solid #111827"}},
+    e("label",{style:{fontSize:11,color:"#8b95a3",flex:1}},label),
+    e("input",{type:"number",value:value,onChange:x=>onChange(x.target.value),placeholder:ph,step:step||"0.0025",
+      style:{width:100,background:"#0a0e17",border:"1px solid #1e2a3a",borderRadius:4,padding:"6px 7px",color:"#c8cdd3",fontSize:13,fontFamily:"inherit",textAlign:"right"}})
+  );
+}
+
+function App(){
+  const[sel,setSel]=useState(dm);
+  const[all,setAll]=useState(ld);
+  const info=FMMO[sel];
+  const md=all[sel]||im(sel);
+  const nw=info?info.weeks.length:4;
+
+  useEffect(()=>{sv(all)},[all]);
+
+  const upF=useCallback((f,v)=>{
+    setAll(p=>({...p,[sel]:{...(p[sel]||im(sel)),[f]:v}}));
+  },[sel]);
+
+  const upW=useCallback((i,f,v)=>{
+    setAll(p=>{
+      const cur=p[sel]||im(sel);
+      const wks=[...cur.weeks];wks[i]={...wks[i],[f]:v};
+      return{...p,[sel]:{...cur,weeks:wks}};
+    });
+  },[sel]);
+
+  const res=useMemo(()=>{
+    if(!info)return null;
+    const d=md,fut=parseFloat(d.futures)||0;
+    let pN=parseFloat(d.ndpsr_L1)||0,pN2=parseFloat(d.ndpsr_L2)||0,pC=parseFloat(d.cme_L1)||0;
+    const rows=[];
+    for(let i=0;i<nw;i++){
+      const w=d.weeks[i];
+      const cA=parseFloat(w.cme_act),cF=parseFloat(w.cme_fcst);
+      const nA=parseFloat(w.ndpsr_act),vA=parseFloat(w.vol_act);
+      const cW=!isNaN(cA)?cA:!isNaN(cF)?cF:null;
+      const est=(pC>0&&pN>0&&pN2>0)?cc(pC,pN,pN2):null;
+      const used=!isNaN(nA)?nA:est;
+      const isAct=!isNaN(nA);
+      rows.push({label:info.weeks[i],cmeRef:pC,ndpsrRef:pN,ndpsrRef2:pN2,est,used,isAct,cW,vol:!isNaN(vA)?vA:17.0});
+      const newN=(used!=null&&used>0)?used:pN;
+      pN2=pN;pN=newN;
+      if(cW!=null&&cW>0)pC=cW;
+    }
+    const tV=rows.reduce((s,r)=>s+r.vol,0);
+    const wv=tV>0?rows.reduce((s,r)=>s+(r.used||0)*r.vol,0)/tV:0;
+    const stl=wv*100,vsF=fut>0?stl-fut:null;
+    const aN=rows.filter(r=>r.isAct).length;
+    return{rows,wv,stl,vsF,fut,aN,pct:Math.round(aN/nw*100)};
+  },[md,info,nw]);
+
+  if(!info||!res)return e("div",{style:{color:"#fff",padding:20}},"Invalid month");
+  const[yr,mo]=sel.split("-");
+  const mL=MN[parseInt(mo)-1]+" "+yr;
+
+  return e("div",{style:{paddingTop:12,paddingBottom:20}},
+
+    // Header
+    e("div",{style:{borderBottom:"1px solid #1e2a3a",paddingBottom:10,marginBottom:12}},
+      e("div",{style:{fontSize:10,color:"#4a9eff",letterSpacing:2,textTransform:"uppercase",fontWeight:600}},"NFDM NDPSR"),
+      e("div",{style:{fontSize:18,fontWeight:700,color:"#e8ecf0",marginTop:2}},"Settlement Forecaster"),
+      e("div",{style:{fontSize:9,color:"#5a6270",marginTop:2}},"29% CME(t-1) + 44% NDPSR(t-1) + 27% NDPSR(t-2) · R²=0.9946")
+    ),
+
+    // Month selector
+    e("div",{style:{display:"flex",gap:8,alignItems:"center",marginBottom:12}},
+      e("select",{value:sel,onChange:x=>setSel(x.target.value),
+        style:{flex:1,background:"#0f1520",border:"1px solid #1e2a3a",borderRadius:6,padding:"10px 12px",color:"#4a9eff",fontSize:14,fontFamily:"inherit",fontWeight:600}},
+        Object.keys(FMMO).map(k=>{
+          const[y,m]=k.split("-");const has=all[k]?" ✓":"";
+          return e("option",{key:k,value:k},MN[parseInt(m)-1]+" "+y+has);
+        })
+      ),
+      e("div",{style:{fontSize:9,color:"#5a6270",textAlign:"right",minWidth:60}},nw+" wks",e("br"),info.release)
+    ),
+
+    // Hero
+    e("div",{style:{background:"linear-gradient(135deg,#0f1923,#162033)",border:"1px solid #1e2a3a",borderRadius:8,padding:14,marginBottom:12}},
+      e("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"baseline"}},
+        e("div",null,
+          e("div",{style:{fontSize:9,color:"#5a6270",textTransform:"uppercase",letterSpacing:1}},mL+" Settlement"),
+          e("div",{style:{fontSize:30,fontWeight:700,color:res.stl>0?"#e8ecf0":"#3a4250"}},res.stl>0?fC(res.stl):"—")
+        ),
+        res.fut>0&&e("div",{style:{textAlign:"right"}},
+          e("div",{style:{fontSize:9,color:"#5a6270"}},"vs "+fC(res.fut)+" fut"),
+          e("div",{style:{fontSize:20,fontWeight:600,color:res.vsF>=0?"#34d399":"#f87171"}},res.vsF!=null?fD(res.vsF):"—")
+        )
+      ),
+      e("div",{style:{display:"flex",justifyContent:"space-between",marginTop:8,fontSize:9,color:"#5a6270"}},
+        e("span",null,res.aN+"/"+nw+" locked ("+res.pct+"%)"),
+        e("span",null,"WAVG: "+(res.wv>0?f$(res.wv):"—"))
+      ),
+      e("div",{style:{marginTop:6,height:3,background:"#1e2a3a",borderRadius:2}},
+        e("div",{style:{height:3,borderRadius:2,background:res.pct===100?"#34d399":"#4a9eff",width:res.pct+"%",transition:"width 0.3s"}})
+      )
+    ),
+
+    // Seed
+    e(Box,{title:"SEED DATA",sub:"Prior 2 weeks NDPSR + prior week CME entering this month",color:"#f59e0b"},
+      e(Row,{label:"NDPSR (1 wk prior)",value:md.ndpsr_L1,onChange:v=>upF("ndpsr_L1",v),ph:"e.g. 1.2197"}),
+      e(Row,{label:"NDPSR (2 wks prior)",value:md.ndpsr_L2,onChange:v=>upF("ndpsr_L2",v),ph:"e.g. 1.2032"}),
+      e(Row,{label:"CME Spot Avg (prior wk)",value:md.cme_L1,onChange:v=>upF("cme_L1",v),ph:"e.g. 1.3895"}),
+      e(Row,{label:"Futures Price (cents)",value:md.futures,onChange:v=>upF("futures",v),ph:"e.g. 132.5",step:"0.25"})
+    ),
+
+    // Weeks
+    e(Box,{title:"WEEKLY FORECAST & ACTUALS",color:"#4a9eff"},
+      e("div",{style:{fontSize:9,color:"#5a6270",marginBottom:8}},"Enter CME spot forecast per week. Plug actuals as they come in."),
+      res.rows.map((r,i)=>e(WeekRow,{key:i,idx:i,wl:"WE "+r.label,data:md.weeks[i],r,upW}))
+    ),
+
+    // Chain
+    e(Box,{title:"PROJECTION CHAIN",color:"#34d399"},
+      e("table",{style:{width:"100%",borderCollapse:"collapse",fontSize:10}},
+        e("thead",null,
+          e("tr",{style:{borderBottom:"1px solid #1e2a3a",color:"#5a6270",fontSize:8,textTransform:"uppercase"}},
+            e("th",{style:{textAlign:"left",padding:"4px 0"}},"Week"),
+            e("th",{style:{textAlign:"right"}},"CME"),
+            e("th",{style:{textAlign:"right"}},"NDP L1"),
+            e("th",{style:{textAlign:"right"}},"NDP L2"),
+            e("th",{style:{textAlign:"right"}},"Result")
+          )
+        ),
+        e("tbody",null,
+          res.rows.map((r,i)=>
+            e("tr",{key:i,style:{borderBottom:"1px solid #111827"}},
+              e("td",{style:{padding:"5px 0",fontWeight:500,color:r.isAct?"#8b5cf6":"#c8cdd3",fontSize:11}},
+                r.label,r.isAct&&e("span",{style:{fontSize:7,color:"#8b5cf6",marginLeft:3,verticalAlign:"super"}},"ACT")),
+              e("td",{style:{textAlign:"right",color:"#5a6270",fontSize:10}},r.cmeRef>0?f$(r.cmeRef):"—"),
+              e("td",{style:{textAlign:"right",color:"#5a6270",fontSize:10}},r.ndpsrRef>0?f$(r.ndpsrRef):"—"),
+              e("td",{style:{textAlign:"right",color:"#4a4f58",fontSize:10}},r.ndpsrRef2>0?f$(r.ndpsrRef2):"—"),
+              e("td",{style:{textAlign:"right",fontWeight:600,color:r.isAct?"#8b5cf6":"#e8ecf0",fontSize:11}},r.used!=null?f$(r.used):"—")
+            )
+          )
+        )
+      ),
+      e("div",{style:{marginTop:8,borderTop:"1px solid #1e2a3a",paddingTop:8,display:"flex",justifyContent:"space-between"}},
+        e("span",{style:{fontSize:10,color:"#5a6270"}},"Settlement"),
+        e("span",{style:{fontSize:14,fontWeight:700,color:"#e8ecf0"}},res.stl>0?fC(res.stl):"—")
+      )
+    ),
+
+    // Quick
+    e(Box,{title:"QUICK SCENARIO",sub:"Fill all empty CME forecast weeks",color:"#6b7280"},
+      e("div",{style:{display:"flex",gap:5,flexWrap:"wrap"}},
+        [1.20,1.25,1.30,1.35,1.40,1.45,1.50,1.55,1.60,1.65,1.70,1.75].map(v=>
+          e("button",{key:v,onClick:()=>{
+            setAll(p=>{
+              const cur=p[sel]||im(sel);
+              const wks=cur.weeks.map(w=>({...w,cme_fcst:(w.cme_act||w.cme_fcst)?w.cme_fcst:String(v)}));
+              return{...p,[sel]:{...cur,weeks:wks}};
+            });
+          },style:{padding:"7px 9px",fontSize:11,fontFamily:"inherit",cursor:"pointer",borderRadius:4,border:"1px solid #1e2a3a",background:"#0f1520",color:"#8b95a3"}},v.toFixed(2))
+        )
+      ),
+      e("div",{style:{display:"flex",gap:6,marginTop:8}},
+        e("button",{onClick:()=>{
+          setAll(p=>{
+            const cur=p[sel]||im(sel);
+            const wks=cur.weeks.map(w=>({...w,cme_fcst:""}));
+            return{...p,[sel]:{...cur,weeks:wks}};
+          });
+        },style:{flex:1,padding:"9px 12px",fontSize:10,fontFamily:"inherit",cursor:"pointer",borderRadius:4,border:"1px solid #2a1a1a",background:"#1a0f0f",color:"#f87171"}},"Clear Forecasts"),
+        e("button",{onClick:()=>{
+          setAll(p=>{
+            const cur=p[sel]||im(sel);
+            let last=parseFloat(cur.cme_L1)||0;
+            const wks=cur.weeks.map(w=>{
+              if(w.cme_act){last=parseFloat(w.cme_act);return w}
+              if(w.cme_fcst){last=parseFloat(w.cme_fcst);return w}
+              return{...w,cme_fcst:last>0?String(last):""};
+            });
+            return{...p,[sel]:{...cur,weeks:wks}};
+          });
+        },style:{flex:1,padding:"9px 12px",fontSize:10,fontFamily:"inherit",cursor:"pointer",borderRadius:4,border:"1px solid #1a2a1a",background:"#0f1a0f",color:"#34d399"}},"\u2192 Fill Flat")
+      )
+    ),
+
+    // Model
+    e(Box,{title:"MODEL",color:"#5a6270"},
+      e("div",{style:{fontSize:9,color:"#6b7280",lineHeight:1.7}},
+        e("p",null,e("strong",{style:{color:"#4a9eff"}},"29.0%")," CME Spot (prior wk) — CME-linked contract sales"),
+        e("p",null,e("strong",{style:{color:"#34d399"}},"43.8%")," NDPSR (prior wk) — NDPSR-linked contracts, released Wed for next wk"),
+        e("p",null,e("strong",{style:{color:"#f59e0b"}},"27.3%")," NDPSR (2 wks ago) — Longer-cycle contracts, co-op formula"),
+        e("p",{style:{marginTop:6,color:"#5a6270"}},"Sum=1.0005. RMSE=1.62c/wk. 214 obs Jan 2022\u2013Feb 2026.")
+      )
+    ),
+
+    e("button",{onClick:()=>{if(confirm("Clear ALL saved data?")){setAll({});try{localStorage.removeItem(SK)}catch{}}},
+      style:{width:"100%",padding:"10px",fontSize:10,fontFamily:"inherit",cursor:"pointer",borderRadius:4,border:"1px solid #2a1a1a",background:"#1a0f0f",color:"#f87171",marginBottom:20}},"Reset All Data")
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(e(App));
+</script>
+</body>
+</html>
